@@ -5,6 +5,7 @@
 //! Env:   PANCING_CONTACT=<email>  (some logs, e.g. Geomys, 429 without it)
 
 mod leaf;
+mod names;
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -148,8 +149,29 @@ async fn main() -> Result<()> {
         leaves.len() - x509
     );
     for (i, l) in leaves.iter().take(20).enumerate() {
-        println!("{i:3} ts={} {:?} der_len={}", l.timestamp_ms, l.entry_type, l.der.len());
+        let names = match names::leaf_names(l) {
+            Ok(n) => n.join(", "),
+            Err(e) => format!("<parse error: {e}>"),
+        };
+        let age_s = now_secs.saturating_sub(l.timestamp_ms / 1000);
+        println!(
+            "{i:3} {:<7} {age_s:>4}s ago der_len={:<5} {names}",
+            format!("{:?}", l.entry_type),
+            l.der.len()
+        );
     }
+
+    let (mut ok, mut failed, mut total) = (0, 0, 0);
+    for l in &leaves {
+        match names::leaf_names(l) {
+            Ok(n) => {
+                ok += 1;
+                total += n.len();
+            }
+            Err(_) => failed += 1,
+        }
+    }
+    println!("\nWhole tile: {ok} leaves parsed, {failed} failed, {total} names");
     Ok(())
 }
 
